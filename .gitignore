@@ -1,0 +1,11 @@
+# Run artifacts (large, not for repo)
+runs/
+scores.db
+ralph.db
+__pycache__/
+*.pyc
+.DS_Store
+charts/output/
+
+# Secrets
+.env

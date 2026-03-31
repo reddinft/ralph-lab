@@ -1,0 +1,12 @@
+{
+  "dataset": "openai/openai_humaneval",
+  "batch": 30,
+  "problems": [
+    "HumanEval/145",
+    "HumanEval/146",
+    "HumanEval/147",
+    "HumanEval/148",
+    "HumanEval/149"
+  ],
+  "scoring": "pytest-humaneval"
+}
