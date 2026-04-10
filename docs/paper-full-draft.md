@@ -8,7 +8,7 @@ _Draft: 2026-04-05 (Wave 7 complete - 1,862 runs; Wave 8 gemma4:e4b full coverag
 
 ## Abstract
 
-Large language model agent pipelines must balance quality, latency, and cost across heterogeneous task families. We present **ReddiRalph**, a hypothesis-driven evaluation harness for deriving routing rules in hybrid local/cloud systems. Across 1,862 evaluation runs spanning eleven task types, six local 8B-class models, and four deployment strategies, we find that routing decisions depend jointly on task type, output format, and complexity, with task type the most actionable pre-inference signal. Local models are local-superior or within the superiority-of-equivalence threshold (ΔSOE=0.5) on structured output (deepseek-r1:8b 9.75 peak total_score vs Sonnet 9.41 mean llm_judge_score; see Section 3.3), MMLU-style knowledge tasks, and simple SQL (ministral-3:8b 9.69 vs Sonnet 7.58). Most significantly, `gemma4:e4b` achieves 9.61/10 on instruction-following (n=10, test_score=1.0), exceeding Sonnet's 8.93 - the first local 8B model to reach cloud quality on this previously cloud-only task. Data generation, algorithm, debugging, math (0.83-point gap, Tier 2 local-first), and complex SQL support local-first routing with optional escalation. Schema-strict structured output (OpenAPI, Zod, SQL DDL) and complex code generation remain cloud-default. On the Wave 4 mix (nine task types, forming the strategy comparison cohort), hybrid routing reaches 89% of cloud-only quality (7.96 vs 8.99) at 8% higher simulated token cost, showing that the value of routing lies in identifying where local specialists are viable, not in guaranteeing a universal global cost win. We release the harness, routing specification, and evaluation data.
+Large language model agent pipelines must balance quality, latency, and cost across heterogeneous task families. We present **ReddiRalph**, a hypothesis-driven evaluation harness for deriving routing rules in hybrid local/cloud systems. Across 1,862 evaluation runs spanning eleven task types, six local 8B-class models, and four deployment strategies, we find that routing decisions depend jointly on task type, output format, and complexity, with task type the most actionable pre-inference signal. Local models are local-superior or within the superiority-of-equivalence threshold (ΔSOE=0.5) on structured output (deepseek-r1:8b 9.75 peak total_score vs Sonnet 9.41 mean llm_judge_score; see Section 3.3), MMLU-style knowledge tasks, and simple SQL (ministral-3:8b 9.69 vs Sonnet 7.58). Data generation, algorithm, debugging, math (0.83-point gap, Tier 2 local-first), and complex SQL support local-first routing with optional escalation. Schema-strict structured output (OpenAPI, Zod, SQL DDL), complex code generation, and instruction-following remain cloud-default; a promising preliminary finding with `gemma4:e4b` on instruction-following (9.61/10, n=10) requires human validation before routing conclusions can be drawn (see Section 9.1). On the Wave 4 mix (nine task types, forming the strategy comparison cohort), hybrid routing reaches 89% of cloud-only quality (7.96 vs 8.99) at 8% higher simulated token cost, showing that the value of routing lies in identifying where local specialists are viable, not in guaranteeing a universal global cost win. We release the harness, routing specification, and evaluation data.
 
 ---
 
@@ -26,12 +26,12 @@ This paper presents ReddiRalph, an evaluation harness designed to answer the rou
 
 1. **ReddiRalph**: an open evaluation harness with hypothesis-driven experiment design, LLM-as-judge scoring, and a SQLite scoreboard supporting multi-wave, multi-strategy analysis.
 2. **A dataset of 1,862 runs** across eleven task types, six local models (including Google's Gemma 4 8B released April 2026), and four deployment strategies - the first evaluation to examine task-type routing across this breadth at the local 8B scale.
-3. **Empirical routing rules**: which task types are local-viable (structured output, MMLU, data generation, SQL) versus cloud-required (instruction-following, complex code), with quantified quality gaps.
+3. **Empirical routing rules**: which task types are local-viable (structured output, MMLU, data generation, SQL) versus cloud-default (instruction-following pending human validation, complex code), with quantified quality gaps.
 4. **A hybrid routing architecture** achieving 89% of cloud quality at 8% higher simulated cost than pure cloud; the remaining gap is concentrated in two specific task types addressable by targeted cloud escalation.
 
 All evaluation data, task definitions, scoring rubrics, and runner scripts are available at `github.com/nissan/ralph-lab` (commit `3a80953`). This paper's quantitative results correspond to the Wave 1-6 data in `scores.db` at that commit.
 
-**Key claim:** Task type, format, and complexity together determine routing decisions - and task type is the most actionable signal because it is statically known before inference. `deepseek-r1:8b` achieves a total_score of 9.75 on structured output (best-run composite of llm_judge_score + test_score; Wave 1 cohort mean llm_judge_score: 9.38) and 0.83 on debugging — an 8.92-point swing from the same model. A routing system that treats all tasks as interchangeable will fail to capture both the cost savings on local-viable tasks and the quality floor on cloud-necessary ones. We further show that complexity modulates routing within code tasks, and provide a framework for incorporating it as a second-order signal.
+**Key claim:** Task type, format, and complexity together determine routing decisions - and task type is the most actionable signal because it is statically known before inference. `deepseek-r1:8b` achieves a total_score of 9.75 on structured output (best-run composite of llm_judge_score + test_score; Wave 1 cohort mean llm_judge_score: 9.38) and 0.83 on debugging - an 8.92-point swing from the same model. A routing system that treats all tasks as interchangeable will fail to capture both the cost savings on local-viable tasks and the quality floor on cloud-necessary ones. We further show that complexity modulates routing within code tasks, and provide a framework for incorporating it as a second-order signal.
 
 ---
 
@@ -139,7 +139,7 @@ Wave 7 substantially improved prompt diversity for math, SQL, and structured out
 
 For objective task types, 407 runs contain programmatic test scores (exact-match or execution-based validation). These provide judge-independent validation: sql (173 runs), code (81 runs), algorithm (69 runs), structured-output (50 runs), and math (34 runs). Full correlation between programmatic scores and LLM judge scores is reported in Appendix B.
 
-**Score type definitions.** Two score types appear in this paper. `llm_judge_score` is the LLM-as-judge holistic quality rating (0–10 scale); all comparative means, confidence intervals, TOST analyses, and Tier assignments use `llm_judge_score` as the primary metric unless otherwise stated. `total_score` is a composite of `llm_judge_score` and programmatic `test_score` where available, and reflects both holistic quality and automated pass/fail validation. The deepseek-r1:8b structured-output figure of 9.75 (cited in the abstract and Sections 1, 4.1, and 7.1) is the `total_score` for a high-scoring run (llm_judge_score=9.5, test_score=1.0), not the cohort mean — this distinction was raised in peer review and is correct. The corresponding Sonnet figure (9.41) is a `llm_judge_score` mean across the first-10 cloud-only structured-output runs. This is a mixed comparison of score types. For a consistent mean-vs-mean comparison: deepseek-r1:8b Wave 1 cohort mean llm_judge_score = 9.38; Sonnet mean = 9.41; gap = −0.03, within ΔSOE=0.5. Table 6 reports the policy evaluation mean (9.43 vs 9.41, gap +0.02), also within ΔSOE. The Tier 1 classification for structured output holds under all consistent metric comparisons.
+**Score type definitions.** Two score types appear in this paper. `llm_judge_score` is the LLM-as-judge holistic quality rating (0-10 scale); all comparative means, confidence intervals, TOST analyses, and Tier assignments use `llm_judge_score` as the primary metric unless otherwise stated. `total_score` is a composite of `llm_judge_score` and programmatic `test_score` where available, and reflects both holistic quality and automated pass/fail validation. The deepseek-r1:8b structured-output figure of 9.75 (cited in the abstract and Sections 1, 4.1, and 7.1) is the `total_score` for a high-scoring run (llm_judge_score=9.5, test_score=1.0), not the cohort mean - this distinction was raised in peer review and is correct. The corresponding Sonnet figure (9.41) is a `llm_judge_score` mean across the first-10 cloud-only structured-output runs. This is a mixed comparison of score types. For a consistent mean-vs-mean comparison: deepseek-r1:8b Wave 1 cohort mean llm_judge_score = 9.38; Sonnet mean = 9.41; gap = -0.03, within ΔSOE=0.5. Table 6 reports the policy evaluation mean (9.43 vs 9.41, gap +0.02), also within ΔSOE. The Tier 1 classification for structured output holds under all consistent metric comparisons.
 
 **Statistical equivalence - TOST procedure.** We pre-specify a smallest effect of interest (ΔSOE) of 0.5 points on the 0-10 scale - half a rubric point, the smallest operationally meaningful quality difference a practitioner would act on when choosing between models. This threshold is stated here as a pre-registered decision boundary; all equivalence and superiority verdicts below are relative to this ΔSOE. Equivalence is tested directly on the observed gap using two one-sided tests (TOST): a gap is declared practically equivalent if and only if the 95% confidence interval for the difference (local - cloud) lies entirely within [-ΔSOE, +ΔSOE]. Superiority is declared if the CI for the difference lies entirely above 0. All other cases are treated as inconclusive, and routing decisions defer to cloud.
 
@@ -287,15 +287,15 @@ Local `ministral-3:8b` outperforms `qwen2.5-coder` (7.57) by 0.19 points - a rea
 
 **Routing implication:** In a cost-agnostic system, route debugging to Sonnet. In a cost-constrained system, route to `ministral-3:8b` locally (not cloud-offloaded substitutes - they underperform the local specialist).
 
-### 4.5 Instruction-Following: gemma4:e4b Breaks the Local Ceiling
+### 4.5 Instruction-Following: Preliminary gemma4:e4b Finding (Human Validation Pending)
 
 Instruction-following - generating text that satisfies multiple simultaneous constraints (word count, format, topic, tone) - was identified in Waves 1-6 as the clearest local/cloud quality gap. The best pre-Wave 8 local result was `qwen2.5-coder` at 5.95 (n=14), well below Sonnet's 8.93.
 
-**Wave 8 result: `gemma4:e4b` scores 9.61/10 (n=10, test_score=1.0 on all runs).** This is not only above the Sonnet baseline of 8.93 - it is the strongest result for any model on any task type in the dataset. All 10 runs passed all 13 programmatic constraint checks. This result reclassifies instruction-following from Tier 3 (cloud-only) to Tier 1 (local-viable) for gemma4:e4b.
+**Wave 8 preliminary result: `gemma4:e4b` scores 9.61/10 (n=10, test_score=1.0 on all runs)** — the strongest result for any model on any task type in the dataset, and the first local 8B model to exceed Sonnet's 8.93 on instruction-following. All 10 runs passed all 13 programmatic constraint checks.
 
-The mechanism is not yet fully understood. gemma4:e4b's 128K context window, thinking capability, and Google's training emphasis on instruction adherence likely all contribute. The result is validated by programmatic test scores (not only LLM judge), ruling out self-preference bias as the primary explanation.
+However, instruction-following is the task type most susceptible to LLM self-preference bias (Sonnet judges Sonnet outputs), and n=10 is a narrow evaluation window for a Tier 1 reclassification. This finding is reported as a promising preliminary result. Pending human validation, IF routing remains Tier 3 (cloud-default). See Section 9.1 for the planned validation study.
 
-The prior local model results remain valid for those models: qwen2.5-coder (5.95), ministral-3:8b (2.17), and granite4:tiny-h (4.56) all fail instruction-following at acceptable quality. The routing recommendation now distinguishes by model: route IF to `gemma4:e4b` locally if available; route to Sonnet otherwise.
+The prior local model results remain valid: qwen2.5-coder (5.95), ministral-3:8b (2.17), and granite4:tiny-h (4.56) all fail instruction-following at acceptable quality.
 
 | Model | IF avg | n | test_score |
 |---|---|---|---|
@@ -306,8 +306,6 @@ The prior local model results remain valid for those models: qwen2.5-coder (5.95
 | granite4:tiny-h | 4.56 | 2 | - |
 | qwen3:1.7b | 4.88 | 2 | - |
 | ministral-3:8b | 2.17 | 10 | - |
-
-**Routing implication:** Route instruction-following to `gemma4:e4b` locally - it exceeds Sonnet quality at zero cloud cost. For systems without gemma4:e4b available, route to Sonnet. Do not route IF to other 8B local models.
 
 ### 4.6 MMLU: Local Is Sufficient
 
@@ -350,7 +348,7 @@ This finding suggests that task type alone is insufficient for routing decisions
 | Struct. output - generic (JSON, YAML, TS) | deepseek-r1:8b / gemma4:e4b | 9.75§ | 9.41 | +0.34 (local better) | 1 | 10+ |
 | Simple SQL (single-table) | ministral-3:8b | 9.69 | 7.58 | +2.11 (local better) | 1 | 10 |
 | MMLU / knowledge | any (granite4 viable) | 9.72 | 10.00 | ≈0.00 | 1 | 10+ |
-| Instruction-following | **gemma4:e4b** | **9.61** | 8.93 | **+0.68 (local better)** | **1†** | 10 |
+| Instruction-following | gemma4:e4b | 9.61† | 8.93 | +0.68 (preliminary, LLM judge only) | 3 | 10 |
 | Math (word problems) | ministral-3:8b | 8.93 | 9.76 | -0.83 | 2 | 36 |
 | Algorithm | qwen2.5-coder | 8.63 | 9.27 | -0.64 | 2 | 30 |
 | Complex SQL (joins, CTEs, window) | qwen3:8b | 7.51 | 8.16 | -0.65 | 2 | 29 |
@@ -361,7 +359,7 @@ This finding suggests that task type alone is insufficient for routing decisions
 | Struct. output - schema-strict (OpenAPI, Zod, SQL DDL) | - | 4.28-5.01 | 9.20-9.27 | -4-5 | 3 | 10 |
 
 *Gap = local avg - Sonnet avg; positive = local exceeds cloud.*
-† **gemma4:e4b on instruction-following (9.61, n=10, test_score=1.0) is the most significant Wave 8 finding** - the first local 8B model to exceed Sonnet on this task. This reclassifies IF from Tier 3 to Tier 1 for gemma4:e4b. The prior qwen2.5-coder result (5.95) remains valid for that model; gemma4:e4b is the recommended local IF specialist.
+† gemma4:e4b scores 9.61/10 on instruction-following under LLM judge (n=10, test_score=1.0) — the strongest preliminary result in the dataset. Tier 3 maintained pending human validation. See Section 9.1.
 ‡ Code (simple): Tier 2 only for low-stakes boilerplate; gap (3.32) is larger than other Tier 2 entries.
 § The 9.75 figure is the peak total_score for deepseek-r1:8b (llm_judge_score=9.5 + test_score composite), not the cohort mean llm_judge_score. Mean llm_judge_score comparison: 9.43 vs 9.41 (Table 6, gap +0.02, within ΔSOE). Tier 1 classification holds under both comparisons.
 
@@ -469,11 +467,11 @@ A higher sovereignty index means the system is less exposed to provider-side cha
 | cloud-only | 0% | Full exposure - any Anthropic change affects 100% of calls | 🔴 High |
 | hybrid-routed (Wave 4) | ~50% | Cloud escalation for IF, algorithm, debugging | 🟡 Moderate |
 | Final routing policy (Waves 1-8) | ~65%†† | Cloud required only for schema-strict structured output + complex code | 🟢 Low-moderate |
-| Full local (gemma4:e4b specialist routing) | ~90%+ | Cloud for schema-strict only | 🟢 Low |
+| Full local (gemma4:e4b, if IF confirmed by human eval) | ~90%+ (preliminary) | Cloud for schema-strict only | 🟢 Low (pending IF validation) |
 
 †† Estimated based on task mix across the nine evaluated task types. Actual SI depends on production workload composition.
 
-**Practical interpretation:** The final routing policy (Section 7.5, 96.1% of cloud quality) achieves a sovereignty index of approximately 65% - meaning roughly two-thirds of inference can be served locally, independent of cloud provider availability or pricing changes. The Wave 8 finding that gemma4:e4b matches or exceeds Sonnet on instruction-following (the previously mandatory cloud task) pushes this figure above 90% for gemma4-equipped systems, with remaining cloud dependency limited to schema-strict structured output tasks. This represents a meaningful shift in operational risk profile for practitioners building on this routing framework.
+**Practical interpretation:** The final routing policy (Section 7.5, 96.1% of cloud quality) achieves a sovereignty index of approximately 65% - meaning roughly two-thirds of inference can be served locally, independent of cloud provider availability or pricing changes. A preliminary finding with gemma4:e4b on instruction-following (9.61/10 under LLM judge, n=10) could push this above 90% if confirmed by human evaluation, with remaining cloud dependency limited to schema-strict structured output tasks. That validation study is detailed in Section 9.1.
 
 **Quality-adjusted cost comparison.** Where hybrid routing delivers higher quality than pure local but costs more than pure local in API terms, the relevant figure is quality points per dollar:
 
@@ -619,7 +617,7 @@ Tier 1 contains task families where local performance is either superior to Sonn
 - **Structured output / generic format tasks:** `deepseek-r1:8b` achieves 9.75 (total_score, best-run composite; mean llm_judge_score: 9.43, Table 6) versus Sonnet's 9.41 (mean llm_judge_score) on generic JSON schema tasks (Waves 1-6); mean-vs-mean gap +0.02, within ΔSOE. Wave 7b confirms this generalises to TypeScript, YAML, API envelopes, and array constraint tasks - all within ΔSOE of Sonnet. `gemma4:e4b` is local-superior on TypeScript (9.41 vs Sonnet 9.26). Schema-strict structured tasks (OpenAPI, Zod, SQL DDL) are reclassified to Tier 3 following Wave 7b (see Section 7.3).
 - **MMLU / knowledge tasks:** All tested local models score at ceiling or near-ceiling (9.0-10.0). Cloud escalation wastes budget here.
 - **Simple SQL:** Wave 7c result. Ministral-3:8b (9.69) and gemma4:e4b (9.68) exceed Sonnet (7.58) on single-table SELECT tasks. Route simple SQL locally.
-- **Instruction-following (gemma4:e4b):** Wave 8 result. gemma4:e4b scores 9.61 vs Sonnet 8.93 (all 10 runs at test_score=1.0). The first local 8B model to reach Tier 1 on IF. Route IF to gemma4:e4b locally when available.
+- **Instruction-following:** Tier 3 (cloud-default). gemma4:e4b scores 9.61 vs Sonnet 8.93 under LLM judge (n=10, test_score=1.0) — a promising preliminary finding. Human validation required before IF can be reclassified (Section 9.1). Route IF to Sonnet.
 
 For these tasks, measured quality deltas do not justify routine cloud escalation.
 
@@ -642,7 +640,7 @@ Tier 3 contains tasks for which cloud routing remains the default choice under t
 
 **Schema-strict structured output (OpenAPI, Zod schema, SQL DDL):** Wave 7b reclassifies these from the pre-Wave 7 Tier 1/2 generalisation. Ministral-3:8b scores 4.28-5.01 on these tasks versus Sonnet's 9.20-9.27 - gaps of 4-5 points, well beyond ΔSOE. Route schema-strict structured output to Sonnet.
 
-**Instruction-following:** Previously Tier 3. Wave 8 reclassifies IF to Tier 1 for `gemma4:e4b` (9.61 vs Sonnet 8.93, local-superior). Tier 3 routing applies only to systems without gemma4:e4b available - other local 8B models remain below cloud quality on this task.
+**Instruction-following:** Tier 3 (cloud-default). Wave 8 shows `gemma4:e4b` scoring 9.61/10 on instruction-following under LLM judge scoring (n=10, test_score=1.0). This is a promising preliminary result but has not been validated by human raters; IF routing remains Tier 3 pending that validation (see Section 9.1). Other local 8B models remain well below cloud quality on this task.
 
 For complex code generation, the current evidence is strong: the gap widens with complexity (4.16-point gap at n=5), and cloud escalation is justified on quality grounds alone.
 
@@ -731,25 +729,25 @@ ReddiRalph uses Claude Sonnet as both the evaluation judge and the cloud baselin
 
 **Four-judge cross-validation.** We re-scored a stratified sample of runs with four independent judges: GPT-4o (n=35 per task type), GPT-4o-mini (n=35), GPT-5.4 (n=41 for IF, 4 for other tasks), and Mistral Large (n=35). All judges used temperature=0.0 and the same rubric. The results are more informative as a characterisation of systematic judge disagreement than as correlation statistics:
 
-| Judge | n (IF) | IF: local avg | IF: cloud avg | IF delta (local−cloud) |
+| Judge | n (IF) | IF: local avg | IF: cloud avg | IF delta (local-cloud) |
 |---|---|---|---|---|
-| Sonnet (original) | 10 | 5.13 | 8.93 | −3.80 |
-| GPT-5.4 | 41 | 7.00 | 8.93 | −1.93 |
-| GPT-4o | 4 | 5.13+2.04 | 8.93 | −1.76 (est.) |
-| GPT-4o-mini | 4 | 5.13+2.62 | 8.93 | −1.18 (est.) |
-| Mistral Large | 4 | 5.13+3.98 | 8.93 | −0.82 (est.) |
+| Sonnet (original) | 10 | 5.13 | 8.93 | -3.80 |
+| GPT-5.4 | 41 | 7.00 | 8.93 | -1.93 |
+| GPT-4o | 4 | 5.13+2.04 | 8.93 | -1.76 (est.) |
+| GPT-4o-mini | 4 | 5.13+2.62 | 8.93 | -1.18 (est.) |
+| Mistral Large | 4 | 5.13+3.98 | 8.93 | -0.82 (est.) |
 
-All five judges agree: prior local models (primarily qwen2.5-coder) score below Sonnet on IF. The magnitude of the gap varies significantly by judge — Sonnet reports 3.80 points; Mistral Large (the most generous judge) reports ~0.82 points. The Wave 8 gemma4:e4b finding (9.61 at test_score=1.0) bypasses this debate entirely: gemma4:e4b's score is validated by programmatic constraint checks, not LLM judges.
+All five judges agree: prior local models (primarily qwen2.5-coder) score below Sonnet on IF. The magnitude of the gap varies significantly by judge - Sonnet reports 3.80 points; Mistral Large (the most generous judge) reports ~0.82 points. The Wave 8 gemma4:e4b finding (9.61 at test_score=1.0, n=10) is partially corroborated by programmatic constraint checks (all 13 constraint checks passed), which addresses the self-preference concern for the structural dimension. However, n=10 and human rater validation remain outstanding; IF routing is unchanged at Tier 3 pending that study (Section 9.1).
 
 Three patterns emerge consistently across all judges:
 
-*Pattern 1 — Objective tasks (math, MMLU):* All cross-judges score correct outputs 2–7 points lower than Sonnet (math: GPT-4o −3.6, GPT-5.4 −6.9, Mistral −3.1). Programmatic test scores (100% pass rate) are ground truth here. All judges apply a qualitative rubric to binary-correct tasks, inflating scores inconsistently.
+*Pattern 1 - Objective tasks (math, MMLU):* All cross-judges score correct outputs 2-7 points lower than Sonnet (math: GPT-4o -3.6, GPT-5.4 -6.9, Mistral -3.1). Programmatic test scores (100% pass rate) are ground truth here. All judges apply a qualitative rubric to binary-correct tasks, inflating scores inconsistently.
 
-*Pattern 2 — Instruction-following:* All cross-judges score prior local model IF outputs higher than Sonnet (GPT-4o +2.04, GPT-4o-mini +2.62, Mistral Large +3.98, GPT-5.4 +0.24 on a larger sample). This is evidence of Sonnet self-preference bias on open-ended tasks. The Wave 8 result — gemma4:e4b at 9.61 with programmatic validation — supersedes this debate for that model.
+*Pattern 2 - Instruction-following:* All cross-judges score prior local model IF outputs higher than Sonnet (GPT-4o +2.04, GPT-4o-mini +2.62, Mistral Large +3.98, GPT-5.4 +0.24 on a larger sample). This is evidence of Sonnet self-preference bias on open-ended tasks. The Wave 8 result - gemma4:e4b at 9.61 with programmatic validation - supersedes this debate for that model.
 
-*Pattern 3 — Code and structured output:* Cross-judge agreement is closest. GPT-5.4 aligns with Sonnet on structured output (Δ−0.35), consistent with high programmatic correlations. Debugging shows meaningful disagreement: Mistral Large scores debugging +2.21 above Sonnet, suggesting Sonnet may underrate local debugging quality.
+*Pattern 3 - Code and structured output:* Cross-judge agreement is closest. GPT-5.4 aligns with Sonnet on structured output (Δ-0.35), consistent with high programmatic correlations. Debugging shows meaningful disagreement: Mistral Large scores debugging +2.21 above Sonnet, suggesting Sonnet may underrate local debugging quality.
 
-**Implications for routing recommendations.** For objective task types, programmatic test scores supersede all judge assessments. For IF specifically, gemma4:e4b’s programmatically-validated 9.61 score eliminates the judge bias concern: the result is not dependent on any LLM judge's assessment. For prior local IF models (qwen2.5-coder, ministral-3:8b), the true gap is smaller than Sonnet reports but still real under all judges tested — those models remain below cloud quality on IF.
+**Implications for routing recommendations.** For objective task types, programmatic test scores supersede all judge assessments. For IF specifically, gemma4:e4b passes all 13 programmatic constraint checks (test_score=1.0, n=10), which partially mitigates the LLM judge concern for the structural dimension — but programmatic constraint satisfaction and holistic output quality are distinct. Until a human evaluation study (Section 9.1) establishes inter-rater reliability on IF outputs, this result is treated as preliminary and IF routing remains Tier 3. For prior local IF models (qwen2.5-coder, ministral-3:8b), the true gap is smaller than Sonnet reports but still real under all judges tested - those models remain below cloud quality on IF.
 
 ### 8.7 Limitations
 
@@ -758,15 +756,14 @@ Three patterns emerge consistently across all judges:
 - **Task coverage:** Nine task types covers a representative but not exhaustive slice of agent pipeline tasks. Notably absent: retrieval-augmented generation, multi-turn dialogue, and tool-use planning.
 - **Prompt diversity:** MMLU and math used small prompt sets in Waves 1-5. Wave 6 expanded both; results from the expanded set supersede earlier estimates.
 - **Judge model overlap:** Claude Sonnet serves as both judge and cloud baseline. Programmatic correlations (r=0.95-0.99) mitigate this concern for objective task types; instruction-following results carry higher uncertainty (see Section 8.6).
-- **Human evaluation:** Instruction-following outputs were not evaluated by human raters prior to this submission. Human evaluation is the strongest mitigation for judge self-preference bias on open-ended tasks, but requires a minimum of two independent raters, a calibrated rubric, and inter-rater reliability measurement (Cohen's Kappa) - a time cost that falls on human participants rather than automated tooling. We note the concern honestly here rather than address it superficially. A properly designed human eval study on a stratified 50-run subset (covering all task types and both local and cloud strategies) is the primary planned next step before submission to a full peer-reviewed venue. Researchers wishing to replicate or extend this work are encouraged to treat instruction-following results as directional pending that validation.
+- **Human evaluation:** Instruction-following outputs were not evaluated by human raters prior to this submission. Human evaluation is the strongest mitigation for judge self-preference bias on open-ended tasks, but requires a minimum of two independent raters, a calibrated rubric, and inter-rater reliability measurement (Cohen's Kappa) - a time cost that falls on human participants rather than automated tooling. We note the concern honestly here rather than address it superficially. A properly designed human eval study on a stratified 50-run subset (covering all task types and both local and cloud strategies) is detailed in Section 9.1 as future work. Researchers wishing to replicate or extend this work are encouraged to treat instruction-following results as directional pending that validation.
 - **W5-E sample size:** W5-E complexity amplification finding is based on n=5 per strategy - treat as directional pending replication at n=10.
-- **Instruction-following judge uncertainty:** Instruction-following results carry higher uncertainty due to LLM judge self-preference bias on open-ended tasks; human evaluation is the planned mitigation (see Section 8.6).
+- **Instruction-following judge uncertainty:** Instruction-following results carry higher uncertainty due to LLM judge self-preference bias on open-ended tasks; human evaluation is the planned mitigation (see Section 9.1).
 - **Math and MMLU prompt breadth:** Math and MMLU routing recommendations are based on 2 and 1 prompt(s) respectively prior to Wave 7; these are treated as preliminary in the routing framework.
 - **LLM judge bias:** Sonnet scores Sonnet outputs - cross-judge validation (GPT-4o, n=41) is underway.
 - **Prompt diversity:** Wave 7 addressed math, SQL, and structured output diversity gaps (expanded from 2 to 9-10 unique prompts each). MMLU (1 prompt) and data generation (2 prompts) remain low-diversity - routing recommendations for those task types are still preliminary.
 - **Wave 5-E:** n=5 runs only - treat as directional, not statistically significant.
-- **Instruction-following:** Tier 3 cloud routing is directional, pending human evaluation (Phase 4).
-- **SQL data modification anomaly:** All models score below 4.0 on `sql-data-modification` tasks. This may reflect a judge calibration issue (the rubric may not handle INSERT/UPDATE/DELETE semantics well) or a genuine capability gap. Results should be treated as preliminary pending manual review of a sample of runs.
+- **SQL data modification anomaly: All models score below 4.0 on `sql-data-modification` tasks. This may reflect a judge calibration issue (the rubric may not handle INSERT/UPDATE/DELETE semantics well) or a genuine capability gap. Results should be treated as preliminary pending manual review of a sample of runs.
 
 ---
 
@@ -774,11 +771,19 @@ Three patterns emerge consistently across all judges:
 
 We presented ReddiRalph, a hypothesis-driven evaluation harness for deriving task-aware routing rules in hybrid local/cloud LLM pipelines. Across 1,862 runs spanning eleven task types, six local 8B-class models, and four deployment strategies, the central finding is that task type, format, and complexity jointly determine routing, and that task type is the most actionable signal available before inference.
 
-Some task families are clearly local-viable or local-superior under the current benchmark. Structured output (generic format tasks) and MMLU-style knowledge checks have been local-viable since Wave 1. Wave 7 adds simple SQL to this list (local-superior by 2+ points). Most significantly, Wave 8 finds that `gemma4:e4b` - Google's 8B model released April 2026 - achieves 9.61/10 on instruction-following (n=10, test_score=1.0), exceeding Sonnet's 8.93 and reclassifying IF from cloud-only to local-viable for this model. Other task families support local-first routing with optional cloud escalation, including data generation, algorithm, debugging, math, and complex SQL. Complex code generation and schema-strict structured output (OpenAPI, Zod, SQL DDL) remain cloud-default.
+Some task families are clearly local-viable or local-superior under the current benchmark. Structured output (generic format tasks) and MMLU-style knowledge checks have been local-viable since Wave 1. Wave 7 adds simple SQL to this list (local-superior by 2+ points). A promising preliminary result was observed in Wave 8: `gemma4:e4b` scores 9.61/10 on instruction-following (n=10, test_score=1.0) under LLM judge, exceeding Sonnet's 8.93. This finding requires human validation before IF routing can be reclassified; until that study completes, IF remains Tier 3 (Section 9.1). Other task families support local-first routing with optional cloud escalation, including data generation, algorithm, debugging, math, and complex SQL. Complex code generation and schema-strict structured output (OpenAPI, Zod, SQL DDL) remain cloud-default.
 
 The systems implication is narrower and more useful than a generic "hybrid beats cloud" slogan. On the nine-task Wave 4 mix, hybrid routing reaches 89% of cloud-only quality at 8% higher simulated token cost, so the contribution of ReddiRalph is not a universal frontier improvement but a routing taxonomy and evaluation harness that identifies where local specialists are justified, where cloud escalation remains necessary, and where cloud-offloaded substitutions fail.
 
 The ReddiRalph harness, routing specification, and evaluation dataset are released at `github.com/nissan/ralph-lab` (commit `3a80953`).
+
+### 9.1 Future Work
+
+Two findings in this study are directional and require additional validation before routing recommendations can be made:
+
+**Instruction-following validation (human raters).** `gemma4:e4b` scores 9.61/10 on instruction-following (n=10, test_score=1.0) under LLM judge scoring — the strongest result for any model on any task type in the dataset, and the first local 8B model to exceed Sonnet on IF. However, instruction-following is the task type most susceptible to LLM self-preference bias (Sonnet judges Sonnet outputs), and n=10 is a narrow evaluation window. Confirming this routing reclassification requires a human evaluation study: stratified 50-run sample across the 3 IF prompt variants, 2 independent raters, the same 4-dimension rubric used by the LLM judge ensemble, Cohen's Kappa ≥ 0.60 as the inter-rater reliability threshold. Until that study completes, IF routing remains Tier 3 (cloud-default).
+
+**Complexity amplification replication (W5-E).** The Wave 5-E finding that complexity amplification disproportionately affects local models (n=5 per strategy) is directional only. Replication at n ≥ 10 per strategy is needed before this effect should inform routing policy decisions.
 
 ---
 
@@ -792,7 +797,7 @@ _Wave 7 is complete. Results are integrated into Sections 4, 6, and 7. Total run
 
 **Wave 7c - SQL expansion (complete):** 8 new SQL task types (sql-simple-select through sql-query-optimisation), n=10 per model. Key finding: SQL routing splits by complexity. Simple SELECT → Tier 1 (local, local-superior). Complex SQL (multi-join, CTE, window functions) → Tier 2 (cloud-preferred). All models score below 4.0 on sql-data-modification - anomaly flagged for investigation. Prompt diversity gap resolved (2 → 10 prompts).
 
-**Wave 8 - gemma4:e4b full coverage (in progress):** gemma4:e4b evaluation across all original task types ongoing. Wave 7 results incorporate gemma4:e4b on all Wave 7 tasks at n=10.
+**Wave 8 - gemma4:e4b full coverage (in progress):** gemma4:e4b evaluation across all original task types ongoing. Wave 7 results incorporate gemma4:e4b on all Wave 7 tasks at n=10. Key preliminary finding: gemma4:e4b scores 9.61/10 on instruction-following under LLM judge (n=10, test_score=1.0) — the strongest result in the dataset. Reported as preliminary pending human validation; IF routing remains Tier 3 (see Section 9.1).
 
 ---
 
