@@ -1,0 +1,18 @@
+{
+  "dataset": "custom-math-l1-geometry",
+  "split": "train",
+  "n_problems": 10,
+  "scoring": "exact-number-match",
+  "correct_answers": {
+    "P1": "38",
+    "P2": "30",
+    "P3": "154",
+    "P4": "125",
+    "P5": "5",
+    "P6": "36",
+    "P7": "44",
+    "P8": "36",
+    "P9": "120",
+    "P10": "720"
+  }
+}

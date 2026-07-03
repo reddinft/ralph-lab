@@ -1,0 +1,18 @@
+{
+  "dataset": "custom-math-b6",
+  "split": "train",
+  "n_problems": 10,
+  "scoring": "exact-number-match",
+  "correct_answers": {
+    "P1": "5",
+    "P2": "7",
+    "P3": "9",
+    "P4": "4",
+    "P5": "15",
+    "P6": "5",
+    "P7": "11",
+    "P8": "3",
+    "P9": "18",
+    "P10": "6"
+  }
+}

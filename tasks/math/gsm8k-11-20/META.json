@@ -1,0 +1,18 @@
+{
+  "dataset": "custom-gsm8k-b3",
+  "split": "train",
+  "n_problems": 10,
+  "scoring": "exact-number-match",
+  "correct_answers": {
+    "P1": "90",
+    "P2": "20",
+    "P3": "280",
+    "P4": "144",
+    "P5": "120",
+    "P6": "24",
+    "P7": "3750",
+    "P8": "31",
+    "P9": "300",
+    "P10": "126"
+  }
+}

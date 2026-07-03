@@ -1,0 +1,18 @@
+{
+  "dataset": "custom-math-l1-algebra",
+  "split": "train",
+  "n_problems": 10,
+  "scoring": "exact-number-match",
+  "correct_answers": {
+    "P1": "5",
+    "P2": "8",
+    "P3": "22",
+    "P4": "9",
+    "P5": "36",
+    "P6": "4",
+    "P7": "29",
+    "P8": "7",
+    "P9": "12",
+    "P10": "19"
+  }
+}

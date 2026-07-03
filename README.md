@@ -186,6 +186,18 @@ All runs evaluated by Claude Sonnet on four dimensions:
 
 ---
 
+## Wave Cohort vs Cumulative Averages
+
+The Wave 4 scorecard (Table 4 in the paper) reflects only runs completed **before 2026-03-31 06:00 UTC** — a cohort snapshot tied to git commit `3a80953`. This means:
+
+- Figures in the Wave 4 scorecard are **not** cumulative averages across all waves
+- Subsequent Wave 5 and Wave 6 additions change per-task and per-strategy means when computed across the full dataset
+- Researchers reproducing results should pin to commit `3a80953` for Wave 4 figures
+
+Cumulative averages across all waves (Waves 1–6) differ from Wave 4 cohort figures and are reported separately in the paper's final policy evaluation (Section 7.5).
+
+---
+
 ## License
 
 MIT

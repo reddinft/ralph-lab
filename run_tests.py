@@ -69,6 +69,16 @@ def run_pytest(run_dir: str) -> dict:
     # ── JSON schema: output.json ──────────────────────────────────────────────
     json_out = run_path / "output.json"
     if json_out.exists() and not test_files:
+        # Route to task-specific validator if available
+        meta_file = run_path / "meta.json"
+        task_name_for_json = ""
+        if meta_file.exists():
+            try:
+                task_name_for_json = json.loads(meta_file.read_text()).get("task", "")
+            except Exception:
+                pass
+        if task_name_for_json == "struct-nested-json":
+            return _score_nested_json(run_path, result)
         return _score_json_schema(run_path, result)
 
     # ── Bug finding: bugs.py ──────────────────────────────────────────────────
@@ -88,6 +98,16 @@ def run_pytest(run_dir: str) -> dict:
     # ── SQL: queries.sql ──────────────────────────────────────────────────────
     sql_file = run_path / "queries.sql"
     if sql_file.exists() and not test_files:
+        # Route to task-specific validator
+        meta_file = run_path / "meta.json"
+        task_name_for_sql = ""
+        if meta_file.exists():
+            try:
+                task_name_for_sql = json.loads(meta_file.read_text()).get("task", "")
+            except Exception:
+                pass
+        if task_name_for_sql == "sql-simple-select":
+            return _score_sql_simple_select(run_path, result)
         return _score_sql(run_path, result)
 
     if not python_files:
@@ -356,6 +376,153 @@ def _score_json_schema(run_path: Path, result: dict) -> dict:
         })
     except Exception as e:
         result.update({"output": f"output.json error: {e}", "errors": 1, "total": 1})
+    return result
+
+
+def _score_nested_json(run_path: Path, result: dict) -> dict:
+    """Score struct-nested-json: validate TechCorp nested company structure."""
+    import json as _json
+    try:
+        data = _json.loads(open(run_path / "output.json").read())
+        checks = []
+
+        # Top-level company object — handle flexible wrapping
+        # Models may produce: {"name": ...}, {"company": {...}}, {"company_name": ..., "company_details": {...}, "departments": [...]}
+        if "departments" in data:
+            # Flat structure — all fields at root or mixed
+            company = data
+            # Normalise: pull name from company_name if present
+            if "company_name" in data and "name" not in data:
+                company = dict(data)
+                company["name"] = data["company_name"]
+            # Normalise: pull founded/total_employees from company_details if present
+            if "company_details" in data and isinstance(data["company_details"], dict):
+                for k, v in data["company_details"].items():
+                    if k not in company:
+                        company[k] = v
+        elif "company" in data:
+            company = data["company"]
+        else:
+            company = data if "name" in data else data
+        checks.append(isinstance(company.get("name"), str) and len(company.get("name", "")) > 0)  # has name
+        checks.append(isinstance(company.get("founded"), int))                                      # founded is int
+        checks.append(isinstance(company.get("total_employees"), int))                              # employee count
+        checks.append(isinstance(company.get("headquarters"), str))                                 # HQ present
+
+        # departments array exists and has 3 entries
+        depts = company.get("departments", [])
+        checks.append(isinstance(depts, list) and len(depts) >= 3)
+
+        # Engineering dept: find by name
+        eng = next((d for d in depts if isinstance(d, dict) and "engineer" in d.get("name", "").lower()), None)
+        checks.append(eng is not None)                                                               # engineering dept exists
+        if eng:
+            sub_teams = eng.get("sub_teams", eng.get("subteams", eng.get("teams", [])))
+            checks.append(isinstance(sub_teams, list) and len(sub_teams) >= 3)                       # 3 sub-teams
+            # Backend sub-team has projects
+            backend = next((t for t in sub_teams if "backend" in str(t.get("name", "")).lower()), None)
+            checks.append(backend is not None)
+            if backend:
+                projects = backend.get("projects", [])
+                checks.append(isinstance(projects, list) and len(projects) >= 3)                     # 3 backend projects
+                checks.append(all(isinstance(p.get("name"), str) and isinstance(p.get("status"), str) for p in projects))  # name+status
+            else:
+                checks.extend([False, False])
+        else:
+            checks.extend([False, False, False, False])
+
+        # Sales dept with revenue figures
+        sales = next((d for d in depts if isinstance(d, dict) and "sales" in d.get("name", "").lower()), None)
+        checks.append(sales is not None)
+        if sales:
+            regions = sales.get("regions", sales.get("sub_teams", []))
+            checks.append(isinstance(regions, list) and len(regions) >= 3)
+            # Revenue values should be numeric
+            rev_values = [r.get("revenue", r.get("revenue_usd", None)) for r in regions if isinstance(r, dict)]
+            checks.append(all(isinstance(v, (int, float)) for v in rev_values if v is not None))
+        else:
+            checks.extend([False, False])
+
+        # All keys should be snake_case (no camelCase)
+        all_keys = []
+        def collect_keys(obj):
+            if isinstance(obj, dict):
+                for k in obj.keys():
+                    all_keys.append(k)
+                    collect_keys(obj[k])
+            elif isinstance(obj, list):
+                for item in obj:
+                    collect_keys(item)
+        collect_keys(data)
+        import re as _re
+        snake_case_violations = [k for k in all_keys if _re.search(r'[A-Z]', k)]
+        checks.append(len(snake_case_violations) == 0)  # all snake_case
+
+        passed = sum(checks)
+        result.update({
+            "passed": passed, "failed": len(checks) - passed,
+            "total": len(checks), "score": passed / len(checks),
+            "method": "nested-json-validation",
+            "output": f"TechCorp structure checks passed: {passed}/{len(checks)}"
+        })
+    except Exception as e:
+        result.update({"output": f"output.json error: {e}", "errors": 1, "total": 1})
+    return result
+
+
+def _score_sql_simple_select(run_path: Path, result: dict) -> dict:
+    """Score sql-simple-select: 5 queries against employees+departments schema."""
+    import re as _re
+    try:
+        sql = open(run_path / "queries.sql").read()
+        sql_upper = sql.upper()
+        checks = []
+        output_lines = []
+
+        # Q1: employees in Engineering — WHERE department = ...
+        idx = sql_upper.find("Q1") if sql_upper.find("Q1") >= 0 else 0
+        chunk = sql_upper[idx:idx+300] if idx >= 0 else sql_upper[:300]
+        q1_ok = bool(_re.search(r"FROM\s+EMPLOYEES", chunk)) and bool(_re.search(r"WHERE", chunk))
+        checks.append(q1_ok)
+        output_lines.append(f"Q1: {'✅' if q1_ok else '❌'} (SELECT from employees with WHERE)")
+
+        # Q2: salary > 75000
+        idx2 = sql_upper.find("Q2") if "Q2" in sql_upper else -1
+        chunk2 = sql_upper[idx2:idx2+300] if idx2 >= 0 else sql_upper
+        q2_ok = bool(_re.search(r"SALARY\s*>\s*75000", chunk2))
+        checks.append(q2_ok)
+        output_lines.append(f"Q2: {'✅' if q2_ok else '❌'} (salary > 75000)")
+
+        # Q3: hire_date filter + ORDER BY
+        idx3 = sql_upper.find("Q3") if "Q3" in sql_upper else -1
+        chunk3 = sql_upper[idx3:idx3+300] if idx3 >= 0 else sql_upper
+        q3_ok = bool(_re.search(r"HIRE_DATE", chunk3)) and bool(_re.search(r"ORDER BY", chunk3))
+        checks.append(q3_ok)
+        output_lines.append(f"Q3: {'✅' if q3_ok else '❌'} (hire_date + ORDER BY)")
+
+        # Q4: COUNT + GROUP BY department
+        idx4 = sql_upper.find("Q4") if "Q4" in sql_upper else -1
+        chunk4 = sql_upper[idx4:idx4+300] if idx4 >= 0 else sql_upper
+        q4_ok = bool(_re.search(r"COUNT\s*\(", chunk4)) and bool(_re.search(r"GROUP BY", chunk4))
+        checks.append(q4_ok)
+        output_lines.append(f"Q4: {'✅' if q4_ok else '❌'} (COUNT + GROUP BY)")
+
+        # Q5: highest salary — MAX or ORDER BY+LIMIT or subquery
+        idx5 = sql_upper.find("Q5") if "Q5" in sql_upper else -1
+        chunk5 = sql_upper[idx5:idx5+300] if idx5 >= 0 else sql_upper
+        q5_ok = bool(_re.search(r"MAX\s*\(SALARY\)|ORDER BY\s+SALARY\s+DESC|SALARY\s*=\s*\(SELECT MAX", chunk5))
+        checks.append(q5_ok)
+        output_lines.append(f"Q5: {'✅' if q5_ok else '❌'} (MAX salary or ORDER BY salary DESC)")
+
+        passed = sum(checks)
+        result.update({
+            "passed": passed, "failed": len(checks) - passed,
+            "total": len(checks), "score": passed / len(checks),
+            "method": "sql-simple-select-check",
+            "output": "\n".join(output_lines)
+        })
+    except Exception as e:
+        result.update({"output": f"queries.sql parse error: {e}", "errors": 1, "total": 1})
     return result
 
 

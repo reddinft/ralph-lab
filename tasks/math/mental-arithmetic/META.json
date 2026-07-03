@@ -1,0 +1,18 @@
+{
+  "dataset": "custom-mental-arithmetic",
+  "split": "train",
+  "n_problems": 10,
+  "scoring": "exact-number-match",
+  "correct_answers": {
+    "P1": "240",
+    "P2": "8",
+    "P3": "3",
+    "P4": "180",
+    "P5": "15",
+    "P6": "2.5",
+    "P7": "15",
+    "P8": "200",
+    "P9": "20",
+    "P10": "600"
+  }
+}

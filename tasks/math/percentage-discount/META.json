@@ -1,0 +1,18 @@
+{
+  "dataset": "custom-percentage-discount",
+  "split": "train",
+  "n_problems": 10,
+  "scoring": "exact-number-match",
+  "correct_answers": {
+    "P1": "30",
+    "P2": "680",
+    "P3": "25",
+    "P4": "270",
+    "P5": "36",
+    "P6": "15",
+    "P7": "28",
+    "P8": "50",
+    "P9": "22",
+    "P10": "3150"
+  }
+}

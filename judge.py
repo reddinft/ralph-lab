@@ -8,6 +8,7 @@ Usage: python judge.py <run_dir> --rubric code --task-description "..."
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -125,6 +126,23 @@ def load_test_result(test_result_path: str) -> dict | None:
     return None
 
 
+def get_task_type(task_name: str) -> str:
+    """Read TASK_TYPE file for a given task name."""
+    task_type_path = RALPH_LAB_DIR / "tasks" / task_name / "TASK_TYPE"
+    if task_type_path.exists():
+        return task_type_path.read_text().strip()
+    return "code"
+
+
+TASK_TYPE_RUBRIC_MAP = {
+    "structured-output": "structured-output",
+    "sql": "code",
+    "math": "reasoning",
+    "instruction-following": "reasoning",
+    "code": "code",
+}
+
+
 def judge_run(run_dir: Path, rubric: str = "code", task_description: str = None,
               task_name: str = None, test_result: dict = None) -> dict:
     """Run the judge on a completed ralph run."""
@@ -146,6 +164,12 @@ def judge_run(run_dir: Path, rubric: str = "code", task_description: str = None,
     # Load task description
     if not task_description:
         task_description = load_task_description(run_dir, task_name)
+
+    # Auto-select rubric from TASK_TYPE if not explicitly overridden
+    task_type = get_task_type(task_name)
+    if rubric == "code":  # Only auto-select if no explicit rubric was provided
+        rubric = TASK_TYPE_RUBRIC_MAP.get(task_type, "code")
+        print(f"Auto-selected rubric '{rubric}' for task_type '{task_type}'", file=sys.stderr)
 
     # Load rubric
     rubric_content = load_rubric(rubric)
@@ -240,9 +264,6 @@ def judge_run(run_dir: Path, rubric: str = "code", task_description: str = None,
     print("="*60 + "\n")
 
     return result
-
-
-import re
 
 
 def main():
